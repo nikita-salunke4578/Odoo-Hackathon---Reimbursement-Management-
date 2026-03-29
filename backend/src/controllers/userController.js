@@ -31,8 +31,8 @@ const createUser = async (req, res) => {
              <p>Please log in to submit your expenses or approve requests if you are a manager.</p>`
         );
 
-        res.status(201).json({ 
-            message: 'User created successfully', 
+        res.status(201).json({
+            message: 'User created successfully',
             user: { id: result.insertId, login_id: loginId, name, email, role, manager_id },
             emailStatus: emailSent ? 'Sent' : 'Failed'
         });
@@ -64,13 +64,13 @@ const sendPasswordEmail = async (req, res) => {
     try {
         const [users] = await pool.query('SELECT * FROM users WHERE id = ? AND company_id = ?', [id, req.user.company_id]);
         if (users.length === 0) return res.status(404).json({ error: 'User not found' });
-        
+
         const user = users[0];
         const newPasswordPlain = Math.random().toString(36).slice(-8);
         const hashedPw = await bcrypt.hash(newPasswordPlain, 10);
-        
+
         await pool.query('UPDATE users SET password = ? WHERE id = ?', [hashedPw, id]);
-        
+
         const emailSent = await sendEmail(
             user.email,
             'New Credentials for Reimbursement System',
@@ -87,4 +87,42 @@ const sendPasswordEmail = async (req, res) => {
     }
 };
 
-module.exports = { createUser, getUsers, sendPasswordEmail };
+
+const getMyProfile = async (req, res) => {
+    try {
+        const [profileRows] = await pool.query(
+            `SELECT u.id, u.login_id, u.name, u.email, u.role, u.company_id, u.manager_id, u.created_at,
+                    m.name as manager_name, m.email as manager_email,
+                    c.name AS company_name, c.currency AS company_currency
+             FROM users u
+             LEFT JOIN users m ON u.manager_id = m.id
+             LEFT JOIN companies c ON u.company_id = c.id
+             WHERE u.id = ?`,
+            [req.user.id]
+        );
+
+        if (profileRows.length === 0) {
+            return res.status(404).json({ error: 'Profile not found' });
+        }
+
+        const profile = profileRows[0];
+
+        // For manager-like roles, fetch their direct reports
+        let reports = [];
+        if (['manager', 'admin', 'director', 'finance'].includes(profile.role)) {
+            const [rows] = await pool.query(
+                'SELECT id, login_id, name, email, role FROM users WHERE manager_id = ? AND company_id = ?',
+                [profile.id, profile.company_id]
+            );
+            reports = rows;
+        }
+
+        res.json({ ...profile, reports });
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'Database error' });
+    }
+};
+
+
+module.exports = { createUser, getUsers, getMyProfile, sendPasswordEmail };

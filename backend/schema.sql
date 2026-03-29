@@ -44,9 +44,13 @@ CREATE TABLE IF NOT EXISTS expenses (
 CREATE TABLE IF NOT EXISTS approval_rules (
     id INT PRIMARY KEY AUTO_INCREMENT,
     company_id INT NOT NULL,
+    user_id INT NULL,
+    category VARCHAR(100),
+    description VARCHAR(255),
     rule_definition JSON NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE CASCADE
+    FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS approvals (
